@@ -74,6 +74,8 @@ uniform float uFog;
 
 // colour
 uniform vec3  uPal0, uPal1, uPal2, uPal3;   // cosine palette: a + b*cos(TAU*(c*t + d))
+uniform sampler2D uPalTex;                   // Iris gradient, 256x1 sRGB, used when uPalLut is 1
+uniform float uPalLut;
 uniform vec3  uBgTop, uBgBot;
 uniform float uSun;
 uniform float uHaze;

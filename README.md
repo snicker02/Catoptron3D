@@ -1779,3 +1779,13 @@ The shelf code lives in [`snicker02.github.io/shared/bridge.js`](https://github.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Iris gradients
+
+Under **Palette** in the Colour panel, **Iris…** opens the shared
+[Iris](https://snicker02.github.io/Iris/) gradient library and **🎲 Iris** rolls a
+random one. The gradient replaces the cosine palette: it is stored exactly in the state
+(so presets, undo and links carry it), sampled from a 256×1 texture after the gradient
+shaping (repeat, mirror, gamma, reverse) and linearised to match the shading. It stays in
+the Palette list as `Iris · name`. **Save to Iris** writes the current palette into the
+library for the other apps.

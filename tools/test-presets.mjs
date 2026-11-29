@@ -1633,7 +1633,8 @@ console.log('preset format v' + PRESET_VERSION + '\n');
       'aa',                             // internal: the live viewport is always 1
       'camAzim', 'camElev',             // mouse drag and WASD
       'aspect', 'exportSize',           // built in buildPanel, not the group schema
-      'seed'                            // lives in the Crystal group via schema (checked below)
+      'seed',                           // lives in the Crystal group via schema (checked below)
+      'iris', 'irisName'                // written by the Iris picker row (buildIrisRow), not a slider
     ]);
     // the panel-building region: group schema + every mkSelect/mkSlider call
     // A key is controllable if it is named in the GROUPS schema (those rows assign through

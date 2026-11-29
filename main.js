@@ -86,7 +86,7 @@ const state = {
   xShards: 9, xFacets: 6, xLen: 1.3, xRad: 0.045, xTip: 1.15, xSpread: 1.0, xVary: 0.85,
   cityStreet: 0.28, cityHeight: 0.9, cityVar: 0.7, cityDetail: 0.0,
   sun: 0.0, haze: 0.0,
-  palette: 0, trapScale: 0.55, trapShift: 0.12, trapChan: 0, selBlend: 0.35,
+  palette: 0, iris: '', irisName: '', trapScale: 0.55, trapShift: 0.12, trapChan: 0, selBlend: 0.35,
   colSrc: 0, colRepeat: 1, colMirror: 0, colRev: 0, colGamma: 1,
   glow: 0.0, exposure: 1.25, sat: 1.0,
   // user image
@@ -456,6 +456,14 @@ function renderScene(w, h){
   u1(L, 'uFog', state.fog);
 
   const P = PALETTES[state.palette] || PALETTES[0];
+  const useIris = state.palette === IRIS_PAL && syncIrisTex();
+  u1(L, 'uPalLut', useIris ? 1 : 0);
+  if(L['uPalTex'] && irisTex){
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, irisTex);
+    gl.uniform1i(L['uPalTex'], 5);
+    gl.activeTexture(gl.TEXTURE0);
+  }
   u3(L, 'uPal0', P.a[0], P.a[1], P.a[2]);
   u3(L, 'uPal1', P.b[0], P.b[1], P.b[2]);
   u3(L, 'uPal2', P.c[0], P.c[1], P.c[2]);
@@ -2178,6 +2186,77 @@ function collapseNotes(root){
   });
 }
 
+/* ── Iris gradients ──────────────────────────────────────────────────────────────────────────
+   A gradient from the shared snicker02 Iris library replaces the cosine palette when
+   state.palette is IRIS_PAL. It is stored exactly (state.iris: base64 RGB x256, so it travels in
+   presets and undo) and sampled from a 256x1 texture on unit 5, linearised to match the shading. */
+const IRIS_PAL = -1;
+let irisTex = null, irisTexSrc = null;
+function irisBytes(b64){
+  try { const s = atob(b64 || ''); if(s.length === 768) return Uint8Array.from(s, c => c.charCodeAt(0)); } catch(_){}
+  return null;
+}
+function syncIrisTex(){
+  if(irisTexSrc !== state.iris){
+    const b = irisBytes(state.iris);
+    irisTexSrc = state.iris;
+    if(!irisTex) irisTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, irisTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, b ? 256 : 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, b || new Uint8Array(3));
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+    irisTex.ok = !!b;
+  }
+  return irisTex.ok;
+}
+function paletteColours(){
+  const out = [];
+  if(state.palette === IRIS_PAL){
+    const b = irisBytes(state.iris);
+    if(b){ for(let i = 0; i < 256; i++) out.push([b[i * 3], b[i * 3 + 1], b[i * 3 + 2]]); return out; }
+  }
+  const P = PALETTES[state.palette] || PALETTES[0];
+  for(let i = 0; i < 256; i++){
+    const t = i / 255;   // palette() is read on [0,1]; values are linear light, shown through gamma 2.2
+    out.push([0, 1, 2].map(c => Math.round(255 * Math.pow(Math.min(1, Math.max(0,
+      P.a[c] + P.b[c] * Math.cos(2 * Math.PI * (P.c[c] * t + P.d[c])))), 1 / 2.2))));
+  }
+  return out;
+}
+function buildIrisRow(){
+  const SG = window.SnickerGradients;
+  if(!SG || !SG.buttons) return null;
+  const row = document.createElement('div');
+  row.className = 'ctrl irisrow';
+  const [pick, rand] = SG.buttons({
+    title: 'Surface palette',
+    onPick: rec => {
+      let bin = '';
+      for(const c of SG.rgb(rec)) bin += String.fromCharCode(c[0], c[1], c[2]);
+      state.iris = btoa(bin); state.irisName = rec.name; state.palette = IRIS_PAL;
+      bumpInteract(); pushHistory(); rebuildGlobals();
+    },
+    onError: e => setStat(e.message)
+  });
+  const save = document.createElement('button');
+  save.type = 'button'; save.textContent = 'Save to Iris';
+  save.title = 'Put the current palette in your shared Iris gradient library';
+  save.addEventListener('click', () => {
+    const nm = state.palette === IRIS_PAL ? (state.irisName || 'Iris') : (PALETTES[state.palette] || PALETTES[0]).name;
+    try { SG.saveLut('Catoptron 3D · ' + nm, paletteColours(), ['catoptron3d']); save.textContent = 'Saved ✓'; }
+    catch(_){ save.textContent = 'Save failed'; }
+    setTimeout(() => { save.textContent = 'Save to Iris'; }, 1800);
+  });
+  row.append(pick, rand, save);
+  return row;
+}
+
 function mkSelect(label, names, val, onChange, isDiscrete){
   const row = document.createElement('div');
   row.className = 'ctrl';
@@ -2408,8 +2487,17 @@ function buildGlobals(){
       g.append(n);
     }
     if(title === 'Colour'){
-      g.append(mkSelect('Palette', PALETTES.map(p => p.name), state.palette,
-                        v => { state.palette = v; }, false));
+      const palRow = mkSelect('Palette', PALETTES.map(p => p.name), state.palette,
+                              v => { state.palette = v; }, false);
+      if(state.iris){
+        const o = document.createElement('option');
+        o.value = IRIS_PAL; o.textContent = 'Iris \u00b7 ' + (state.irisName || 'gradient');
+        o.selected = state.palette === IRIS_PAL;
+        palRow.querySelector('select').append(o);
+      }
+      g.append(palRow);
+      const irisRow = buildIrisRow();
+      if(irisRow) g.append(irisRow);
       g.append(mkSelect('Colour source',
                         ['orbit trap', 'depth', 'facing', 'height', 'occlusion', 'slope'],
                         state.colSrc, v => { state.colSrc = v; rebuildGlobals(); }, false));
@@ -2926,6 +3014,11 @@ function renderKey(){
       // — the frame was correctly judged identical because nothing the hash could see had moved.
       if(m.vp) m.vp.forEach(mix);
     });
+  }
+  // an Iris gradient is a string, which the numeric loop above skips; fold it in so a new pick redraws
+  if(state.palette === -1 && typeof state.iris === 'string'){
+    const s = state.iris;
+    for(let i = 0; i < s.length; i++) mix(s.charCodeAt(i));
   }
   mix(W); mix(H); mix(renderEpoch); mix(animTime * (usesTime() ? 1 : 0));
   // curSig directly, not a field off `cur`: the entry has no stable id, and while `cur` is null
