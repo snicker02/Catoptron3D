@@ -327,5 +327,8 @@ float sdCityFrame(vec3 p){
 
   // ── colour ──
   palette: { deps: [], src: `
-vec3 palette(float t){ return uPal0 + uPal1 * cos(TAU * (uPal2 * t + uPal3)); }` }
+vec3 palette(float t){
+  if(uPalLut > 0.5) return pow(texture(uPalTex, vec2((clamp(t, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).rgb, vec3(2.2));
+  return uPal0 + uPal1 * cos(TAU * (uPal2 * t + uPal3));
+}` }
 };
