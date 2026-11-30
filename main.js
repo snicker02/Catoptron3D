@@ -1477,11 +1477,7 @@ function wireTopBar(){
     if(document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen?.();
   };
-  let theme = 'dark';
-  try { theme = localStorage.getItem('catoptron3d.theme') || 'dark'; } catch(e){}
-  $('themeSel').value = theme;
-  setTheme(theme);
-  $('themeSel').onchange = e => setTheme(e.target.value);
+  setTheme('dark');   // UI theme now comes from the shared snicker-ui.js picker
 
   // one history entry per gesture: `change` fires when a slider is released
   ['panel', 'panelR'].forEach(id => {
