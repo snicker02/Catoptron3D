@@ -1404,6 +1404,7 @@ function syncHistButtons(){
   const u = $('undoBtn'), r = $('redoBtn');
   if(u) u.disabled = histAt <= 0;
   if(r) r.disabled = histAt >= hist.length - 1;
+  if(window.__kit) window.__kit.syncHistory();
 }
 
 const BOOT_STARTER = 'Folded frames';
@@ -2468,7 +2469,7 @@ function buildGlobals(){
   rn.textContent = 'Reflection and transparency both need bounces > 0. Dispersion traces three paths.  0.85 is a strong mirror; 1.00 with Fresnel 0 is perfect. '
     + 'Enclosed mirror rooms blow out at high values \u2014 drop Exposure to compensate.';
   g0.append(rn);
-  hostR.append(g0);
+  place(hostR, g0);
 
   GROUPS.forEach(([title, rows]) => {
     const g = section(title);
@@ -2660,14 +2661,14 @@ function buildGlobals(){
       if(only === 'orbit' && state.camMode) return;
       g.append(mkSlider(label, min, max, step, state[key], v => { state[key] = v; }, dp));
     });
-    (RIGHT_GROUPS.has(title) ? hostR : host).append(g);
+    place(RIGHT_GROUPS.has(title) ? hostR : host, g);
   });
 
 }
 
 function buildPanel(){
   buildGlobals();
-  const gi = section('Image');
+  const gi = section('Image', 'image-output');
   gi.append(mkSelect('Aspect', ASPECTS.map(a => a[0]), state.aspect,
                      v => { state.aspect = v; W = 0; H = 0; }, false));
   gi.append(mkSelect('Export size', EXPORT_SIZES.map(a => a[0]), state.exportSize,
@@ -2860,13 +2861,19 @@ function exportField(){
 // Handy from the console when the button misbehaves: __fieldcraftExport()
 window.__fieldcraftExport = exportField;
 
-function section(title){
-  const d = document.createElement('div');
-  d.className = 'group';
+// One element per group title for the life of the page: a rebuild refills it, so a snicker-kit palette that holds
+// it keeps it. place() only puts a group in its panel while no palette has taken it.
+const SECTION_EL = new Map();
+function section(title, key = title){
+  let d = SECTION_EL.get(key);
+  if(!d){ d = document.createElement('div'); d.className = 'group'; SECTION_EL.set(key, d); }
   const h = document.createElement('h2');
   h.textContent = title;
-  d.append(h);
+  d.replaceChildren(h);
   return d;
+}
+function place(host, g){
+  if(!g.parentElement || !g.parentElement.closest('.sk-pal, .sk-sec, .sk-legacy')) host.append(g);
 }
 
 /* ── camera interaction ────────────────────────────────────────────────────────────────── */
@@ -3062,7 +3069,7 @@ function frame(now){
     cv.style.width = dw + 'px';
     cv.style.height = dh + 'px';
     cv.style.left = (padL + (availW || innerWidth) * 0.5) + 'px';
-    cv.style.top  = (TOPBAR + (availH || innerHeight - TOPBAR) * 0.5) + 'px';
+    cv.style.top  = (topOff + (availH || innerHeight - TOPBAR) * 0.5) + 'px';
   }
 
   if(playing){
@@ -3165,8 +3172,17 @@ const ASPECTS = [
 let padL = 0, availW = 0, availH = 0;
 
 const TOPBAR = 44;
+let topOff = TOPBAR;   // canvas offset from the top of its box (0 inside snicker-kit's view)
 
 function relayout(){
+  if(document.body.classList.contains('sk')){          // snicker-kit: fit the kit's view box
+    const r = $('stage').getBoundingClientRect();
+    padL = 0; topOff = 0;
+    availW = Math.max(160, Math.round(r.width)); availH = Math.max(80, Math.round(r.height));
+    W = 0; H = 0;
+    return;
+  }
+  topOff = TOPBAR;
   const wide = innerWidth >= 1180;
   const lOpen = !$('panel').classList.contains('hidden');
   const rOpen = !$('panelR').classList.contains('hidden');
@@ -3188,7 +3204,7 @@ function relayout(){
   const hud = $('hud'), boot = $('boot');
   if(hud) hud.style.left = (padL + 12) + 'px';
   if(boot) boot.style.left = (padL + availW * 0.5) + 'px';
-  if(boot) boot.style.top = (TOPBAR + (availH || innerHeight - TOPBAR) * 0.5) + 'px';
+  if(boot) boot.style.top = (topOff + (availH || innerHeight - TOPBAR) * 0.5) + 'px';
   W = 0; H = 0;                       // force the frame loop to resize
 }
 
@@ -3292,11 +3308,13 @@ const TILE_MAX = 1024;
 
 function nextFrame(){ return new Promise(r => requestAnimationFrame(r)); }
 
-async function savePNG(){
+// to: { w, h, onCanvas(canvas) } renders that size and hands the composite over (snicker-kit's Export panel)
+async function savePNG(to){
+  if(to && typeof to.w !== 'number') to = null;   // a click event, not a request
   if(!cur){ setStat('shader still building\u2026'); return; }
   if(exporting){ setStat('already exporting\u2026'); return; }
 
-  const [sw, sh] = exportDims();
+  const [sw, sh] = to ? [to.w, to.h] : exportDims();
   const pw = cv.width, ph = cv.height;
 
   // The composite target is an ordinary 2D canvas, and browsers cap those by AREA as well as by
@@ -3366,6 +3384,12 @@ async function savePNG(){
     return;
   }
 
+  if(to){
+    cv.width = pw; cv.height = ph; W = 0; H = 0; exporting = false;
+    setStat('rendered ' + sw + '\u00d7' + sh);
+    await to.onCanvas(out);
+    return;
+  }
   const outW = sw, outH = sh;
   const name = 'catoptron3d_' + outW + 'x' + outH + '_' + Date.now() + '.png';
   let restored = false;
@@ -3436,64 +3460,7 @@ requestAnimationFrame(frame);
    Below 760 px (or on a landscape phone) both side panels become one tab bar under the
    docked view: the left panel's groups, "Structure" (fold stack / flame IFS), then the right
    panel's groups. Groups the current scene hides (style display:none) hide their tab. */
-(function phoneTabs(){
-  const mq = matchMedia('(max-width: 760px), (max-height: 500px) and (orientation: landscape)');
-  const pL = $('panel'), pR = $('panelR');
-  const bar = document.createElement('nav');
-  bar.id = 'tabbar'; bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Panels');
-  document.body.appendChild(bar);
-  let tabs = [], cur = 0;
-  try { const v = +localStorage.getItem('c3d.tab'); if(v >= 0) cur = v; } catch(_){}
-  const h2name = g => { const h = g.querySelector(':scope > h2'); if(!h) return ''; const c = h.cloneNode(true); c.querySelectorAll('span,button').forEach(n => n.remove()); return c.textContent.trim(); };
-  const visible = t => t.structure || t.els.every(e => e.style.display !== 'none');
-  function select(i, scroll = true){
-    if(!tabs.length) return;
-    cur = Math.min(Math.max(0, i), tabs.length - 1);
-    if(!visible(tabs[cur])) cur = Math.max(0, tabs.findIndex(visible));
-    const t = tabs[cur];
-    document.querySelectorAll('.tabon,.tabhost').forEach(e => e.classList.remove('tabon', 'tabhost'));
-    t.els.forEach(e => { e.classList.add('tabon'); if(e.parentElement && e.parentElement.id && /^globals/.test(e.parentElement.id)) e.parentElement.classList.add('tabhost'); });
-    tabs.forEach((x, j) => { x.btn.classList.toggle('sel', j === cur); x.btn.setAttribute('aria-selected', j === cur ? 'true' : 'false'); });
-    document.body.dataset.c3pane = t.pane;
-    (t.pane === 'L' ? pL : pR).scrollTop = 0;
-    if(scroll) t.btn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-    try { localStorage.setItem('c3d.tab', String(cur)); } catch(_){}
-  }
-  function rebuild(){
-    bar.innerHTML = '';
-    const defs = [];
-    pL.querySelectorAll(':scope > .group, #globals > .group').forEach(g => defs.push({ name: h2name(g), els: [g], pane: 'L' }));
-    defs.push({ name: 'Structure', els: [...pR.querySelectorAll(':scope > .tabs, #paneFold, #paneFlame')], pane: 'R', structure: true });
-    pR.querySelectorAll('#globalsR > .group').forEach(g => defs.push({ name: h2name(g), els: [g], pane: 'R' }));
-    tabs = defs.filter(d => d.name).map((d, i) => {
-      const btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'tab'; btn.textContent = d.name; btn.setAttribute('role', 'tab');
-      btn.addEventListener('click', () => select(tabs.indexOf(t)));
-      const t = { ...d, btn };
-      bar.appendChild(btn);
-      return t;
-    });
-    sync();
-  }
-  // Structure tab: the fold / flame panes swap with their own display style, which is not a
-  // reason to hide the tab.
-  function sync(){
-    tabs.forEach(t => { t.btn.hidden = !visible(t); });
-    select(cur, false);
-  }
-  const watch = new MutationObserver(m => { if(m.some(r => r.type === 'childList')) rebuild(); else sync(); });
-  ['globals', 'globalsR'].forEach(id => watch.observe($(id), { childList: true, subtree: false, attributes: true, attributeFilter: ['style'] }));
-  ['globals', 'globalsR'].forEach(id => [...$(id).children].forEach(g => watch.observe(g, { attributes: true, attributeFilter: ['style'] })));
-  new MutationObserver(() => ['globals', 'globalsR'].forEach(id => [...$(id).children].forEach(g => watch.observe(g, { attributes: true, attributeFilter: ['style'] }))))
-    .observe($('panelR'), { childList: true, subtree: true });
-  const apply = () => {
-    document.body.classList.toggle('tabbed', mq.matches);
-    if(mq.matches){ pL.classList.remove('hidden'); pR.classList.remove('hidden'); }
-    rebuild(); relayout();
-  };
-  if(mq.addEventListener) mq.addEventListener('change', apply); else mq.addListener(apply);
-  apply();
-
+(function confirmToggle(){
   // "confirm shader rebuilds" toggle (top of the Image & export group)
   const c = $('confirmBuild');
   c.checked = confirmBuild;
@@ -3508,6 +3475,13 @@ requestAnimationFrame(frame);
 /* ── shared image shelf (snicker02.github.io/shared/bridge.js) ──────────────────────────────
    A shelf image arrives exactly like the Image button's file: environment + optional texture.
    preserveDrawingBuffer is on, so the current view can be read straight off the canvas.     */
+// for the snicker-kit glue (kit-glue.js)
+window.c3dKit = {
+  size: () => [cv.width, cv.height],
+  exportCanvas: (w, h) => new Promise((res, rej) => { savePNG({ w, h, onCanvas: res }).then(() => { if(!exporting) setTimeout(() => rej(new Error('nothing rendered')), 0); }, rej); }),
+  relayout: () => relayout(),
+  section: (title) => [...document.querySelectorAll('#globals > .group, #globalsR > .group')].find(g => (g.querySelector(':scope > h2') || {}).textContent === title)
+};
 if(window.SnickerShelf){
   window.SnickerShelf.mount({
     app: 'Catoptron3D',
