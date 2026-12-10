@@ -86,6 +86,14 @@ nothing.
 
 ## Interface
 
+**2.0.0 (Dec 2026): shared desktop controls (snicker-kit).** On desktop the panels are now the
+shared snicker02 kit: a section rail on the left (Image & export, Timeline, Presets, Structure,
+Renderer and every global group), each opening as a floating palette over the view. The top bar
+holds Theme, Open, Export (any width × height, PNG/JPG/WebP), Undo/Redo, Reset, Apply, Quick
+render, Pause, Guide, search, Shelf and Fullscreen. Fields can be starred. On phones the kit's
+docked view and tabs replace the old phone tabs. Group rebuilds (switching primitive, importing a
+flame) refill the same palettes. The older layout described below is what loads if the kit fails.
+
 A top bar and two rails.
 
 **Top bar:** New, quick render (R), pause (Space), undo / redo (Ctrl+Z / Ctrl+Shift+Z), hide
