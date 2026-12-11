@@ -50,7 +50,7 @@ function start() {
   const globR = [...document.querySelectorAll('#globalsR > .group')].map((g) => sec(g, h2(g)));
   const sections = [...left, sec(struct, 'Structure'), ...globR, ...glob];
   const kit = window.SnickerKit.create({
-    app: 'Catoptron 3D', version: '2.0.0',
+    app: 'Catoptron 3D', version: '2.0.1',
     viewer: $('stage'),
     sections,
     presets: false,
