@@ -86,6 +86,10 @@ nothing.
 
 ## Interface
 
+**2.0.1 (Dec 2026): survives GPU context loss.** The shader cache, quad and the gradient, voxel and image
+textures are rebuilt when the browser restores the context (common on phones after switching apps); the scene,
+camera and settings are kept.
+
 **2.0.0 (Dec 2026): shared desktop controls (snicker-kit).** On desktop the panels are now the
 shared snicker02 kit: a section rail on the left (Image & export, Timeline, Presets, Structure,
 Renderer and every global group), each opening as a floating palette over the view. The top bar

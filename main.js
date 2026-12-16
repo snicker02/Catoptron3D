@@ -200,15 +200,19 @@ if(!gl){
   throw new Error('no webgl2');
 }
 
-const vao = gl.createVertexArray();
-gl.bindVertexArray(vao);
-const buf = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-gl.enableVertexAttribArray(0);
-gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+let vao = null, buf = null;
+function makeQuad(){
+  vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+}
+makeQuad();
 
-const cache = createProgramCache(gl, { max: 24 });
+let cache = createProgramCache(gl, { max: 24 });
 let cur = null, curSig = '', wantSig = '', wantSince = 0;
 
 const $ = id => document.getElementById(id);
@@ -3034,6 +3038,7 @@ function renderKey(){
 function usesTime(){ return !!state.autoSpin; }
 
 function frame(now){
+  if(glLost){ lastT = now; requestAnimationFrame(frame); return; }
   const dt0 = Math.min((now - lastT) / 1000, 0.05) || 0.016;
   lastT = now;
   const dt = paused ? 0 : dt0;
@@ -3105,13 +3110,44 @@ function frame(now){
    ENVIRONMENT it lands in every reflection, which is what sells a mirror. As a triplanar
    SURFACE TEXTURE it paints the folded geometry directly.
    Both are compile-time flags, so an unused image emits no sampling code at all.             */
-let imgTex = null, imgReady = false, imgAspect = 1, imgName = '';
+let imgTex = null, imgReady = false, imgAspect = 1, imgName = '', imgEl = null;
+function uploadImgTex(im){
+  imgTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, imgTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+}
+
+/* GPU context loss (phones reclaim it when the tab is backgrounded): pause, then rebuild on restore —
+   the quad, the shader cache (the current program recompiles), the gradient, voxel field and image
+   textures. The scene, camera and settings are untouched. */
+var glLost = false;
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; });
+cv.addEventListener('webglcontextrestored', () => {
+  try {
+    makeQuad();
+    cache = createProgramCache(gl, { max: 24 });
+    cur = null; curSig = ''; wantSig = '';
+    irisTex = null; irisTexSrc = null;
+    voxTex = null; voxKey = '';
+    imgTex = null;
+    if(imgEl) uploadImgTex(imgEl);
+    refined = false; renderEpoch++;
+    glLost = false;
+  } catch(err){ console.error(err); setStat('could not restore WebGL: ' + err.message); }
+});
 
 function loadImageFile(file){
   if(!file) return;
   const url = URL.createObjectURL(file);
   const im = new Image();
   im.onload = () => {
+    imgEl = im;
     if(!imgTex) imgTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, imgTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -3138,7 +3174,7 @@ function loadImageFile(file){
 
 function clearImage(){
   renderEpoch++;
-  imgReady = false;
+  imgReady = false; imgEl = null;
   imgName = '';
   state.envAmt = 0; state.texAmt = 0;
   rebuildGlobals();
