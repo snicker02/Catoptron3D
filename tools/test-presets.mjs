@@ -1684,7 +1684,7 @@ console.log('preset format v' + PRESET_VERSION + '\n');
     // EXPORT MUST BUILD ITS OWN PROGRAM. Setting the sample count alone did nothing: `cur` is
     // only swapped by syncProgram, which runs in the frame loop, so export and quick render kept
     // using the viewport's 1x1 program and every save came out unsampled whatever was selected.
-    const exp = js.slice(js.indexOf('function savePNG()'));
+    const exp = js.slice(js.indexOf('function savePNG('));
     ok('savePNG requests a program for its sample count', exp.includes('withSamples('));
     const qr = js.slice(js.indexOf('function quickRender()'), js.indexOf('function releasePreview()'));
     ok('quick render does too', qr.includes('withSamples('));

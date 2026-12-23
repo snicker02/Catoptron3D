@@ -1,4 +1,4 @@
-/* Catoptron 3D on snicker-kit, the shared snicker02 desktop controls (loaded from the site root). Every panel group
+/* Catoptron 3D on snicker-kit, the shared snicker02 desktop controls (its own copy in kit/, with the Simple / My setup / Full setups). Every panel group
    (and the fold stack / flame IFS structure) becomes a kit section: a floating palette on desktop, a tab on phones.
    The kit turns their sliders, toggles and lists into compact fields that drive the original inputs.
    MIT License, Copyright (c) 2026 Brad Stefanov (snicker02) */
@@ -49,8 +49,41 @@ function start() {
   const glob = [...document.querySelectorAll('#globals > .group')].map((g) => sec(g, h2(g)));
   const globR = [...document.querySelectorAll('#globalsR > .group')].map((g) => sec(g, h2(g)));
   const sections = [...left, sec(struct, 'Structure'), ...globR, ...glob];
+  // what Simple and My setup show: controls carry their own names (main.js, nameControls); buttons, cards and lists get one here
+  const G = C.pic, B = G.btn, on = 'On the picture', TOP = 'Top bar';
+  const looks = document.createElement('div'); looks.className = 'row'; for (const [t, fn] of [['looks as pictures…', () => G.openLooks()], ['mutation grid…', () => G.openGrid(false)]]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', fn); looks.append(b); }
+  $('presetName').before(looks);
+  const item = (n, id, label) => { if (n) { n.dataset.item = id; n.dataset.itemLabel = label; } }, row = (id) => $(id).closest('.row');
+  item(looks, 'looks.buttons', 'Looks as pictures, Mutation grid');
+  item(row('imgBtn'), 'img.load', 'Load and clear a photo'); item($('imgName'), 'img.name', 'Name of the photo'); item(row('fieldBtn'), 'img.field', 'Export field'); item($('savelink'), 'img.link', 'Download link');
+  item(row('tlAdd'), 'tl.add', 'Add a key, play, stop'); item(row('tlClear'), 'tl.jump', 'Clear, first, last'); item($('tlKeys'), 'tl.keys', 'The keys'); item(row('tlVideo'), 'tl.video', 'Export MP4');
+  item($('presetName'), 'pre.name', 'Preset name'); item(row('presetSave'), 'pre.save', 'Save, copy link'); item(row('presetLoad'), 'pre.load', 'Load, rename, delete'); item(row('presetCopy'), 'pre.copy', 'Copy, paste'); item(row('presetExport'), 'pre.file', 'Export and import a preset'); item(row('libExport'), 'pre.all', 'Export and import all'); item($('pasteBox'), 'pre.box', 'Paste box');
+  item(struct.querySelector('.tabs'), 'st.tabs', 'Fold stack or Flame IFS'); item(row('addBtn'), 'st.add', 'Add a fold'); item($('stack'), 'st.stack', 'The folds'); item(row('clearBtn'), 'st.clear', 'Clear the stack');
+  item(row('flameBtn'), 'fl.load', 'Import and clear a flame'); item(row('flameAdd'), 'fl.add', 'Add a transform, reset edits'); item(row('flameLoadEx'), 'fl.examples', 'Example flames'); item($('flameName'), 'fl.name', 'Name of the flame'); item($('xforms'), 'fl.xforms', 'The transforms'); item($('xaosGrid'), 'fl.xaos', 'Xaos');
+  $('presetList').dataset.lv = 'pre.list'; $('presetList').dataset.label = 'Preset'; $('confirmBuild').dataset.lv = 'confirmBuild'; $('keepCam').dataset.lv = 'keepCam';
+  const levels = {
+    simple: ['top.undo', 'top.export', 'bar.looks', 'bar.more', 'bar.evolve', 'bar.surprise', 'bar.view'],
+    labels: { export: 'Save' },
+    save: async () => {
+      const z = C.size(), q = 2880 / Math.max(z[0], z[1]), [w, h] = C.fit(z[0] * q, z[1] * q); kit.toast('Saving…');
+      try { await skSave(await C.exportCanvas(w, h), { ext: 'png', mime: 'image/png' }, 'catoptron3d'); kit.toast('Saved ' + w + ' × ' + h); } catch (e) { kit.toast('Saving did not work: ' + e.message); }
+    },
+    items: [
+      { id: 'bar.looks', label: 'Looks', group: on, tip: 'Every look as a picture', els: [B.looks] },
+      { id: 'bar.more', label: 'More like this', group: on, tip: 'Eight variations to pick from', els: [B.more] },
+      { id: 'bar.evolve', label: 'Evolve', group: on, tip: 'Change it a little', els: [B.evolve] },
+      { id: 'bar.surprise', label: 'Surprise me', group: on, tip: 'A brand-new look', els: [B.surprise] },
+      { id: 'bar.view', label: 'Reset view', group: on, tip: 'Shows once you have moved', els: [B.view] },
+      { id: 'hud', label: 'Speed and shader', group: on, tip: 'In the corner', els: [$('hud')] },
+      { id: 'top.render', label: 'Render', group: TOP, tip: 'One frame at full export size, held on screen', els: [$('quickBtn')] },
+      { id: 'top.pause', label: 'Pause', group: TOP, tip: 'Stops Auto-spin', els: [$('pauseBtn')] },
+      { id: 'top.guide', label: 'Guide', group: TOP, tip: 'The full user guide', els: [$('helpBtn')] }
+    ],
+    note: false,   // every look sets dozens of values: "hidden in use" would always be on
+    onChange: () => C.shown()
+  };
   const kit = window.SnickerKit.create({
-    app: 'Catoptron 3D', version: '2.0.1',
+    app: 'Catoptron 3D', version: '2.1.0', levels,
     viewer: $('stage'),
     sections,
     presets: false,
@@ -78,7 +111,7 @@ function start() {
   $('topbar').hidden = true; $('panel').hidden = true; $('panelR').hidden = true;
   $('stage').append($('hud'));
   new ResizeObserver(() => C.relayout()).observe($('stage'));
-  C.relayout();
+  C.relayout(); C.shown();
   kit.syncHistory();
 }
 (function wait(n) { if (window.c3dKit || n > 400) start(); else setTimeout(() => wait(n + 1), 25); })(0);

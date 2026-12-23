@@ -9,11 +9,11 @@
 // of thousands of times per frame and expanded ten times at compile time. So discrete choices
 // become literals and join the program signature.
 
-import { PRELUDE, VS } from './prelude.js';
-import { HELPERS } from './helpers.js';
-import { OPS, discIdx, fnName, bankCount } from './ops.js';
+import { PRELUDE, VS } from './prelude.js?v=2.1.0';
+import { HELPERS } from './helpers.js?v=2.1.0';
+import { OPS, discIdx, fnName, bankCount } from './ops.js?v=2.1.0';
 import { flameKey, resolveFlame, flameVars, FLAME_VARIATIONS, MAX_XFORMS,
-         xaosIsTrivial } from './flame.js';
+         xaosIsTrivial } from './flame.js?v=2.1.0';
 const FLAME_VARIATION_COUNT = FLAME_VARIATIONS.length;
 
 export { VS };

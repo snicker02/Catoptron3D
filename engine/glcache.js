@@ -8,7 +8,7 @@
 //  - from Hypnagogia: an LRU cap. 3D programs are large enough that an unbounded cache is a
 //    real memory problem, which it never was in 2D.
 
-import { assemble, signature, VS } from './assemble.js';
+import { assemble, signature, VS } from './assemble.js?v=2.1.0';
 
 export function createProgramCache(gl, opts = {}){
   const MAX = opts.max || 24;

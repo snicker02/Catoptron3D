@@ -1,4 +1,4 @@
-import { forwardMap, isAffine } from './varfwd.js';
+import { forwardMap, isAffine } from './varfwd.js?v=2.1.0';
 // JWildfire / Apophysis .flame reader — the linear (pure affine) subset.
 //
 // WHY ONLY LINEAR: a flame renders by CHAOS GAME — iterate a point forward under randomly

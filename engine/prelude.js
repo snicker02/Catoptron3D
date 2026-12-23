@@ -8,7 +8,7 @@
 //   operator norm of its Jacobian at p. The estimator finishes with prim(p) / s.
 //   Under-report s and the ray punches through surfaces. Over-report and you only lose speed.
 
-export const BUILD = '2.0.0-snicker-kit';
+export const BUILD = '2.1.0';
 
 export const VS = `#version 300 es
 in vec2 aPos;

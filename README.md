@@ -9,6 +9,14 @@ Single page, no build step, no dependencies. WebGL2.
 
 ---
 
+## Simple, My setup and Full
+
+Three buttons in the top bar decide how much you see. They only hide and show things; your picture stays as it is.
+
+- **Simple** (opens first): **Looks** (all 36 as pictures), **More like this** (eight variations to pick from), **Evolve** (a small change) and **Surprise me**, with **Reset view** once you've moved. Save, Undo / Redo, Theme, Shelf, Fullscreen and Help are above it.
+- **My setup**: your own list. It starts as a copy of Simple; **Add or remove** ticks what you want to see.
+- **Full**: everything. Presets also has **Looks as pictures** and the **Mutation grid** (3 × 3 or 4 × 4, with a strength).
+
 ## The one thing to understand first
 
 In 2D a fold is a **backward map**: bend the coordinate, sample the photo there. Any map at all
@@ -1787,6 +1795,11 @@ The **⇄ Shelf** button opens the image shelf shared by all apps on [snicker02.
 - **Load here** brings a shelf image into this app as the environment / surface texture, the same as the Image button. Opening the app with `?shelf=<id>` does the same on start, which is how Send to works.
 
 The shelf code lives in [`snicker02.github.io/shared/bridge.js`](https://github.com/snicker02/snicker02.github.io/blob/main/shared/bridge.js). If it can't load (for example when you're offline), the app works as before and the button is hidden.
+
+## Changelog
+
+- **2.1.0** — **Simple, My setup and Full**: a plain view with a handful of buttons, one you put together yourself, and everything. New: nine more looks, and every look and example flame shown as a picture; **More like this** and **Evolve** change the look you have, and **Surprise me** makes a new one.
+- **2.0.1** — Survives GPU context loss: the scene, camera and settings are kept when a phone's browser restores the graphics.
 
 ## License
 
