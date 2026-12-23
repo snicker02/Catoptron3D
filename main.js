@@ -6,21 +6,22 @@
 //  3. Every slider declares its real min/max in the DOM, so audio targets can be auto-derived.
 //  4. BUILD is logged at init, so "am I looking at the new code?" is one glance at the console.
 
-import { BUILD } from './engine/prelude.js';
-import { bundleFromProgram, downloadFieldBundle } from './engine/fieldcraft-export.js';
-import { OPS, discIdx, bankCount, defaults } from './engine/ops.js';
-import { PRIMS, PRIM_STYLES, MARCH_STEPS, MAX_OPS, signature } from './engine/assemble.js';
-import { createProgramCache } from './engine/glcache.js';
+import { BUILD } from './engine/prelude.js?v=2.1.0';
+import { bundleFromProgram, downloadFieldBundle } from './engine/fieldcraft-export.js?v=2.1.0';
+import { OPS, discIdx, bankCount, defaults } from './engine/ops.js?v=2.1.0';
+import { PRIMS, PRIM_STYLES, MARCH_STEPS, MAX_OPS, signature } from './engine/assemble.js?v=2.1.0';
+import { createProgramCache } from './engine/glcache.js?v=2.1.0';
 import { capture, apply as applyPreset, encode, decode, parseAny,
-         PRESET_VERSION } from './engine/preset.js';
-import { FACTORY } from './engine/factory.js';
-import { buildField } from './engine/voxel.js';
-import { sampleTimeline, EASINGS, STEP_KEYS } from './engine/anim.js';
-import { muxMP4 } from './engine/mp4.js';
-import { inverseFloor, projectedScale } from './engine/flame.js';
-import { renderMarkdown } from './engine/markdown.js';
+         PRESET_VERSION } from './engine/preset.js?v=2.1.0';
+import { ALL, lookGroups, breedLook, surpriseLook } from './engine/evolve.js?v=2.1.0';
+import { OnPicture, pixels } from './ui/onpicture.js?v=2.1.0';
+import { buildField } from './engine/voxel.js?v=2.1.0';
+import { sampleTimeline, EASINGS, STEP_KEYS } from './engine/anim.js?v=2.1.0';
+import { muxMP4 } from './engine/mp4.js?v=2.1.0';
+import { inverseFloor, projectedScale } from './engine/flame.js?v=2.1.0';
+import { renderMarkdown } from './engine/markdown.js?v=2.1.0';
 import { parseFlame, resolveFlame, resolveXform, identityXform, MAX_XFORMS,
-         FLAME_VARIATIONS, flameVars, VP_SLOTS, defaultVP, xaosIsTrivial } from './engine/flame.js';
+         FLAME_VARIATIONS, flameVars, VP_SLOTS, defaultVP, xaosIsTrivial } from './engine/flame.js?v=2.1.0';
 
 console.log('%c[catoptron3d] build ' + BUILD, 'color:#8ab8ff');
 
@@ -264,6 +265,8 @@ function holdSig(sig){
   if(b) b.hidden = !sig;
 }
 function approveHeld(){ if(heldSig){ approveNext = true; } }
+// nothing may wait for a switch that the setup in use doesn't show
+const confirmShown = () => !window.__kit || window.__kit.itemShown('confirmBuild');
 
 function syncProgram(now){
   const cfg = currentCfg();
@@ -276,7 +279,7 @@ function syncProgram(now){
   }
   // Confirm mode: a change that needs a new shader ('baked' controls) waits for Apply / Enter.
   // The first build, presets, starters, undo/redo and .flame imports go straight through.
-  if(confirmBuild && curSig && sig !== approvedSig){
+  if(confirmBuild && curSig && sig !== approvedSig && confirmShown()){
     if(heldSig !== sig) holdSig(sig);
     return;
   }
@@ -1248,6 +1251,7 @@ function loadFlameText(text, label, settings, extra){
       renderStack();
     }
     if(settings) Object.assign(state, settings);
+    home = camNow();
     renderXforms(); renderXaos(); rebuildGlobals(); refreshFlameLabel(); pushHistory();
     if(f.warnings.length){
       console.warn('[catoptron3d] flame import:\n  ' + f.warnings.join('\n  '));
@@ -1374,6 +1378,7 @@ function releasePreview(){
    New / pause / undo / redo / panels / fullscreen / help / theme, mirroring the 2D tool.      */
 
 let paused = false;
+let pic = null;                        // the controls on the picture
 let panelsHidden = false;
 
 /* undo / redo.
@@ -1381,15 +1386,16 @@ let panelsHidden = false;
    already produces — so undo cannot drift from what a save would record. One entry per GESTURE
    rather than per frame: sliders push on `change` (pointer released), not on `input`. */
 let hist = [], histAt = -1;
+let homes = [];                        // where each entry's look is seen from (Reset view)
 let histLast = '';
 
 function pushHistory(){
   const snap = JSON.stringify(capture(state, DEFAULT_STATE, OPS));
   if(snap === histLast) return;
   histLast = snap;
-  hist = hist.slice(0, histAt + 1);
-  hist.push(snap);
-  if(hist.length > 80) hist.shift();
+  hist = hist.slice(0, histAt + 1); homes = homes.slice(0, histAt + 1);
+  hist.push(snap); homes.push(home);
+  if(hist.length > 80){ hist.shift(); homes.shift(); }
   histAt = hist.length - 1;
   syncHistButtons();
 }
@@ -1399,7 +1405,9 @@ function stepHistory(dir){
   if(n < 0 || n >= hist.length) return;
   histAt = n;
   histLast = hist[n];
+  const seat = homes[n];
   loadPreset(JSON.parse(hist[n]));
+  home = seat;
   syncHistButtons();
   setStat(dir < 0 ? 'undo' : 'redo');
 }
@@ -1491,6 +1499,11 @@ function wireTopBar(){
     $(id).addEventListener('change', pushHistory);
     $(id).addEventListener('pointerup', () => setTimeout(pushHistory, 0));
   });
+  // snicker-kit moves the controls out of the two panels, so listen for them where they are now
+  const field = e => window.__kit && e.target.closest && !e.target.closest('#stage, .sk-top, #panel, #panelR');
+  document.addEventListener('input',  e => { if(field(e)) releasePreview(); });
+  document.addEventListener('change', e => { if(field(e)){ releasePreview(); setTimeout(pushHistory, 0); } });
+  document.addEventListener('pointerup', e => { if(field(e)) setTimeout(pushHistory, 0); });
 
   addEventListener('keydown', e => {
     if(/input|select|textarea/i.test(e.target.tagName)) return;
@@ -1524,7 +1537,7 @@ const LS_KEY_OLD = 'catoptron3d.presets';        // pre-0.44 slots, migrated on 
 // Factory presets are ordinary presets — same format, same loader, same list — that happen to be
 // read-only. They replace the old Starters buttons, which were a stopgap for not having a preset
 // layer: a second way to load a look, with its own storage, its own UI and no export path.
-const FACTORY_BY_NAME = new Map(FACTORY.map(p => [p.name, p]));
+const FACTORY_BY_NAME = new Map(ALL.map(p => [p.name, p]));
 function isFactory(name){ return FACTORY_BY_NAME.has(name); }
 
 function lsRead(){
@@ -1557,6 +1570,9 @@ const CAM_KEYS = ['camDist', 'camAzim', 'camElev', 'fov', 'tgtX', 'tgtY', 'tgtZ'
                   // position jumps, are both worse than not keeping anything
                   'camMode', 'flyX', 'flyY', 'flyZ', 'flyYaw', 'flyPitch', 'flySpeed'];
 
+const camNow = () => Object.fromEntries(CAM_KEYS.map(k => [k, state[k]]));
+let home = camNow();
+
 function loadPreset(p, keepCamera){
   approveNext = true;                 // a whole new look: build it without asking
   const r = applyPreset(p, DEFAULT_STATE, OPS);
@@ -1565,6 +1581,7 @@ function loadPreset(p, keepCamera){
   Object.assign(state, r.state);
   state.stack = r.stack;
   state.flame = r.flame || null;
+  home = camNow();
   renderXforms();
   renderXaos();
   refreshFlameLabel();
@@ -1819,7 +1836,7 @@ function refreshPresetList(){
     });
     sel.append(g);
   };
-  grp('Factory', FACTORY.map(p => p.name), true);
+  grp('Factory', ALL.map(p => p.name), true);
   grp('Saved', names, false);
   if(!sel.options.length){
     const o = document.createElement('option');
@@ -2156,6 +2173,7 @@ function mkSlider(label, min, max, step, val, onInput, dp){
   out.textContent = Number(val).toFixed(digits);
   lab.append(document.createTextNode(label), out);
   const inp = document.createElement('input');
+  inp.dataset.label = label;
   inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step; inp.value = val;
   inp.addEventListener('input', () => {
     const v = parseFloat(inp.value);
@@ -2234,7 +2252,7 @@ function buildIrisRow(){
   const SG = window.SnickerGradients;
   if(!SG || !SG.buttons) return null;
   const row = document.createElement('div');
-  row.className = 'ctrl irisrow';
+  row.className = 'ctrl irisrow'; row.dataset.item = 'pal.iris'; row.dataset.itemLabel = 'Iris gradients';
   const [pick, rand] = SG.buttons({
     title: 'Surface palette',
     onPick: rec => {
@@ -2286,6 +2304,18 @@ function rebuildGlobals(){
   $('globalsR').innerHTML = '';
   buildGlobals();
   collapseNotes(document.body);            // covers notes the rebuild just created
+  nameControls();
+}
+
+// A steady name for every slider and list (section and label), so My setup keeps finding them however often the
+// panel is built again.
+function nameControls(){
+  const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  document.querySelectorAll('.sk-body .ctrl, .group .ctrl, #flameGlobals .ctrl').forEach(row => {
+    const c = row.querySelector('input, select'), l = row.querySelector('label'); if(!c || !l || c.dataset.lv) return;
+    const h = row.closest('#flameGlobals') ? 'flame' : ((row.closest('.group') || row).querySelector(':scope > h2') || {}).textContent || 'more';
+    c.dataset.lv = slug(h) + '.' + slug(l.firstChild.textContent);
+  });
 }
 
 function buildGlobals(){
@@ -2678,7 +2708,7 @@ function buildPanel(){
   gi.append(mkSelect('Export size', EXPORT_SIZES.map(a => a[0]), state.exportSize,
                      v => { state.exportSize = v; }, false));
   $('imgpanel').append(gi);
-  collapseNotes(document.body);
+  collapseNotes(document.body); nameControls();
   $('imgFile').addEventListener('change', e => loadImageFile(e.target.files[0]));
   $('imgBtn').onclick = () => $('imgFile').click();
   $('imgClear').onclick = clearImage;
@@ -3038,7 +3068,7 @@ function renderKey(){
 function usesTime(){ return !!state.autoSpin; }
 
 function frame(now){
-  if(glLost){ lastT = now; requestAnimationFrame(frame); return; }
+  if(glLost || (pic && pic.open())){ lastT = now; requestAnimationFrame(frame); return; }   // nothing moves behind the pictures of looks
   const dt0 = Math.min((now - lastT) / 1000, 0.05) || 0.016;
   lastT = now;
   const dt = paused ? 0 : dt0;
@@ -3511,8 +3541,72 @@ requestAnimationFrame(frame);
 /* ── shared image shelf (snicker02.github.io/shared/bridge.js) ──────────────────────────────
    A shelf image arrives exactly like the Image button's file: environment + optional texture.
    preserveDrawingBuffer is on, so the current view can be read straight off the canvas.     */
+/* ── looks ───────────────────────────────────────────────────────────────────────────────
+   Simple's controls on the picture (ui/onpicture.js): looks as pictures, the mutation grid, Evolve and
+   Surprise me. A look is a preset (engine/preset.js), so Undo, links and saved presets all speak the same
+   language. A picture of one is drawn off-screen: its values go into `state` for one synchronous draw and
+   come straight back out, so the live view never sees them. */
+const putBack = was => { Object.assign(state, was); };
+function inside(r, fn){
+  const was = { ...state };
+  Object.assign(state, r.state); state.stack = r.stack; state.flame = r.flame || null; state.flameVoxel = 0;
+  try { return fn(); } finally { putBack(was); }
+}
+let small = null;
+async function stillOf(p, w, h){
+  const r = applyPreset(p, DEFAULT_STATE, OPS), got = await awaitProgram(inside(r, currentCfg), 60000);
+  if(!got.ready) throw new Error(got.error ? 'its shader did not build' : 'its shader took too long to build');
+  const k = w > 150 ? 1.5 : 1, W2 = Math.round(w * k), H2 = Math.round(h * k), px = new Uint8Array(W2 * H2 * 4);
+  if(!small) small = { fbo: gl.createFramebuffer(), tex: gl.createTexture() };
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, small.tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W2, H2, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, small.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, small.tex, 0);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  const live = cur;
+  try { inside(r, () => { cur = got.entry; renderScene(W2, H2); }); gl.readPixels(0, 0, W2, H2, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+  finally { cur = live; gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+  const c = pixels(px, W2, H2); if(k === 1) return c;
+  const o = document.createElement('canvas'); o.width = w; o.height = h; const g = o.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, w, h); return o;
+}
+// a bundled flame as a look: what loading it on a fresh start would give
+const flameLooks = new Map();
+async function flameLook(name){
+  if(flameLooks.has(name)) return flameLooks.get(name);
+  const [, path, settings, extra] = EXAMPLE_FLAMES.find(e => e[0] === name), r = await fetch('./' + path); if(!r.ok) throw new Error('the flame file did not load');
+  const f = parseFlame(await r.text()), was = { ...state };
+  try {
+    Object.assign(state, JSON.parse(JSON.stringify(DEFAULT_STATE))); state.flame = f; f.select = (extra && extra.select !== undefined) ? extra.select : 2;
+    ensureFlameOp(); frameFlame(); if(extra && extra.op) extra.op.forEach((v, i) => { state.stack[0].p[i] = v; }); Object.assign(state, settings || {});
+    flameLooks.set(name, capture(state, DEFAULT_STATE, OPS));
+  } finally { putBack(was); renderStack(); }
+  return flameLooks.get(name);
+}
+// a loaded photo stays in the reflections and on the surface when the look changes
+const PHOTO = ['envAmt', 'envGain', 'envRot', 'texAmt', 'texScale'];
+const withPhoto = p => (imgReady ? { ...p, s: { ...p.s, ...Object.fromEntries(PHOTO.map(k => [k, state[k]])) } } : p);
+async function takeLook(p, seat){
+  releasePreview(); pushHistory(); loadPreset(p); if(seat) home = seat; pushHistory();
+  await awaitProgram(currentCfg(), 60000);
+}
+const shortName = n => n.replace(/ \((original|linear3D|xaos|20 xforms)\)$/, '');
+const picks = lookGroups(EXAMPLE_FLAMES.map(e => ({ key: e[0], name: shortName(e[0]) })));
+if(window.SnickerKit) pic = new OnPicture({
+  version: '2.1.0', stage: $('stage'), toast: m => window.__kit && window.__kit.toast(m), ready: () => !!cur && !exporting && !glLost,
+  looks: () => picks,
+  async pick(k){ await takeLook(withPhoto(FACTORY_BY_NAME.get(k) || await flameLook(k))); },
+  state: () => capture(state, DEFAULT_STATE, OPS),
+  adopt: ({ fresh, ...p }) => takeLook(p, fresh ? null : home),
+  draw: stillOf,
+  breed: (p, s) => breedLook(p, s, DEFAULT_STATE, PALETTES.length), surprise: () => ({ ...withPhoto(surpriseLook(DEFAULT_STATE, PALETTES.length)), fresh: true }),
+  moved: () => CAM_KEYS.some(k => k !== 'flySpeed' && !(k === 'camAzim' && state.autoSpin) && Math.abs(state[k] - home[k]) > 0.004),
+  resetView(){ pushHistory(); Object.assign(state, home); bumpInteract(); rebuildGlobals(); pushHistory(); }
+});
+
 // for the snicker-kit glue (kit-glue.js)
 window.c3dKit = {
+  pic,
+  shown: () => { if(heldSig && !confirmShown()) approveHeld(); },
+  fit: (w, h) => fitExport(w, h),
   size: () => [cv.width, cv.height],
   exportCanvas: (w, h) => new Promise((res, rej) => { savePNG({ w, h, onCanvas: res }).then(() => { if(!exporting) setTimeout(() => rej(new Error('nothing rendered')), 0); }, rej); }),
   relayout: () => relayout(),
